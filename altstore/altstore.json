@@ -1,0 +1,37 @@
+{
+  "name": "Widget-Werkstatt",
+  "identifier": "com.janwilke.widgetwerkstatt.source",
+  "subtitle": "Animierte Widgets für iPhone & iPad",
+  "description": "Widget-Werkstatt ist deine persönliche Widget-Schmiede: Sky baut dir immer wieder neue animierte Widgets dazu. Den Anfang macht der Timer – mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle und zwei weiteren Stellen, dazu Animationen in der App und live tickende Zahlen auf dem Home-Bildschirm.",
+  "iconURL": "https://raw.githubusercontent.com/Jan-2804/widget-werkstatt/main/altstore/icon.png",
+  "website": "https://github.com/Jan-2804/widget-werkstatt",
+  "tintColor": "#7D5CFF",
+  "featuredApps": [
+    "com.janwilke.widgetwerkstatt"
+  ],
+  "apps": [
+    {
+      "name": "Widget-Werkstatt",
+      "bundleIdentifier": "com.janwilke.widgetwerkstatt",
+      "developerName": "Jan Wilke",
+      "subtitle": "Animierte Widgets für iPhone & iPad",
+      "localizedDescription": "Widget-Werkstatt ist deine persönliche Widget-Schmiede: Sky baut dir immer wieder neue animierte Widgets dazu.\n\nDen Anfang macht der Timer: Wähle als höchste Stelle Jahre, Monate, Wochen, Tage oder Stunden – angezeigt werden immer drei Stellen (z. B. Stunden, Minuten, Sekunden). In der App gibt es eine animierte Live-Vorschau, auf dem Home-Bildschirm ticken die Zahlen live, und auf dem Sperrbildschirm gibt es eine kompakte Variante.\n\nWeitere Widgets kommen mit jedem Update dazu.",
+      "iconURL": "https://raw.githubusercontent.com/Jan-2804/widget-werkstatt/main/altstore/icon.png",
+      "tintColor": "#7D5CFF",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-20",
+          "localizedDescription": "Erste Version: Timer-Widget mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle plus zwei weitere Stellen, animierter Live-Vorschau in der App und Sperrbildschirm-Widget.",
+          "downloadURL": "https://github.com/Jan-2804/widget-werkstatt/releases/download/v1.0.0/WidgetWerkstatt.ipa",
+          "size": 0,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {}
+    }
+  ],
+  "news": []
+}

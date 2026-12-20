@@ -1,0 +1,126 @@
+name: Build IPA & AltStore-Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "altstore/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Xcode-Version anzeigen
+        run: xcodebuild -version
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Version aus project.yml lesen
+        id: version
+        run: |
+          VERSION=$(grep -m1 'MARKETING_VERSION:' project.yml | sed 's/.*MARKETING_VERSION: *"\?\([0-9.]*\)"\?.*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
+      - name: Xcode-Projekt generieren
+        run: xcodegen generate
+
+      - name: App archivieren (ohne Signatur)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project WidgetWerkstatt.xcodeproj \
+            -scheme WidgetWerkstatt \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/WidgetWerkstatt.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 60
+
+      - name: IPA verpacken
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/WidgetWerkstatt.xcarchive/Products/Applications/WidgetWerkstatt.app"
+          test -d "$APP"
+          test -d "$APP/PlugIns/WidgetWerkstattWidget.appex"
+          rm -rf Payload WidgetWerkstatt.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/WidgetWerkstatt.app
+          rm -rf Payload/WidgetWerkstatt.app/_CodeSignature Payload/WidgetWerkstatt.app/PlugIns/WidgetWerkstattWidget.appex/_CodeSignature
+          zip -qry WidgetWerkstatt.ipa Payload
+          ls -lh WidgetWerkstatt.ipa
+          unzip -l WidgetWerkstatt.ipa | head -n 20
+
+      - name: AltStore-Quelle aktualisieren
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, datetime
+          version = os.environ["VERSION"]
+          size = os.path.getsize("WidgetWerkstatt.ipa")
+          path = pathlib.Path("altstore/altstore.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          app = data["apps"][0]
+          versions = app["versions"]
+          today = datetime.date.today().isoformat()
+          if versions and versions[0]["version"] == version:
+              versions[0]["size"] = size
+              versions[0]["date"] = today
+          else:
+              versions.insert(0, {
+                  "version": version,
+                  "date": today,
+                  "localizedDescription": "Neue Version mit Verbesserungen am Timer-Widget.",
+                  "downloadURL": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/v{version}/WidgetWerkstatt.ipa",
+                  "size": size,
+                  "minOSVersion": "17.0",
+              })
+          data["apps"][0]["versions"] = versions[:5]
+          path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          print("AltStore-Quelle aktualisiert:", version, size, "Bytes")
+          PY
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release delete "v$VERSION" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$VERSION" WidgetWerkstatt.ipa \
+            --title "Widget-Werkstatt $VERSION" \
+            --notes "Animiertes Timer-Widget für iPhone & iPad. Installierbar über AltStore (siehe altstore/altstore.json) oder direkt als IPA." \
+            --latest
+
+      - name: AltStore-Quelle committen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore/altstore.json
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen an der AltStore-Quelle."
+          else
+            git commit -m "chore: AltStore-Quelle auf v${{ steps.version.outputs.version }} aktualisieren"
+            git push
+          fi
+
+      - name: IPA als Workflow-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: WidgetWerkstatt-${{ steps.version.outputs.version }}.ipa
+          path: WidgetWerkstatt.ipa
+          if-no-files-found: error
