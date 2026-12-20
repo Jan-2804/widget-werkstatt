@@ -26,7 +26,7 @@
           "date": "2026-12-20",
           "localizedDescription": "Erste Version: Timer-Widget mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle plus zwei weitere Stellen, animierter Live-Vorschau in der App und Sperrbildschirm-Widget.",
           "downloadURL": "https://github.com/Jan-2804/widget-werkstatt/releases/download/v1.0.0/WidgetWerkstatt.ipa",
-          "size": 0,
+          "size": 656773,
           "minOSVersion": "17.0"
         }
       ],
