@@ -39,6 +39,7 @@ jobs:
       - name: App archivieren (ohne Signatur)
         run: |
           set -o pipefail
+          set +e
           xcodebuild archive \
             -project WidgetWerkstatt.xcodeproj \
             -scheme WidgetWerkstatt \
