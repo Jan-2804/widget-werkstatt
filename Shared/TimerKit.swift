@@ -213,7 +213,7 @@ struct TimerConfigIntent: WidgetConfigurationIntent {
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Timer – Quelle: \(.$source)")
+        Summary("Timer – Quelle: \(\\.$source)")
     }
 }
 

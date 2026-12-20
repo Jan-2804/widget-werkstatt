@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 import WidgetKit
 import AppIntents
-import Security
 
 // MARK: - App Group
 
@@ -28,19 +27,10 @@ enum SharedConfig {
         ids.append(contentsOf: injected.filter { !$0.contains("widgetwerkstatt") })
 
         ids.append(baseAppGroupID)
-        ids.append(contentsOf: entitlementAppGroups)
 
         var seen = Set<String>()
         return ids.filter { seen.insert($0).inserted }
     }()
-
-    /// App-Group-IDs aus den eigenen Entitlements (falls lesbar).
-    private static var entitlementAppGroups: [String] {
-        guard let task = SecTaskCreateFromSelf(nil),
-              let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.application-groups" as CFString, nil) as? [String]
-        else { return [] }
-        return value
-    }
 
     /// Die erste Kandidatin, für die es auf diesem Gerät wirklich einen Container gibt.
     static let resolvedAppGroupID: String? = appGroupCandidates.first { id in
