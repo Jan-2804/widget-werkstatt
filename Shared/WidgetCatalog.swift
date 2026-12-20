@@ -15,7 +15,7 @@ enum WidgetCatalog {
         WidgetDescriptor(
             id: "timer",
             title: "Timer",
-            subtitle: "Countdown mit Jahren, Monaten, Wochen, Tagen oder Stunden – plus zwei weitere Stellen.",
+            subtitle: "Countdown mit Jahren, Monaten, Wochen, Tagen oder Stunden – in drei Designs (Klassisch, Weihnachtsbaum, Winterzauber) mit Schnee, funkelnden Lichtern und live tickenden Zahlen.",
             systemImage: "timer",
             isActive: true
         ),

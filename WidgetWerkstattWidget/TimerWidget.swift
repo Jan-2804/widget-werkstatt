@@ -9,11 +9,16 @@ struct TimerEntry: TimelineEntry {
     let unit: TimerUnit
     let title: String
     let theme: TimerTheme
+    let design: TimerDesign
     let fromAppSettings: Bool
 }
 
 struct TimerProvider: AppIntentTimelineProvider {
-    private let hourlyStep: TimeInterval = 60
+    /// Widgets dürfen nicht frei animieren. Deshalb liefert der Zeitplan viele
+    /// Einträge im 2-Sekunden-Takt – jedes Mal, wenn ein Eintrag „dran“ ist,
+    /// zeichnet WidgetKit die Deko neu (Schnee fällt, Lichter funkeln).
+    private let animationStep: TimeInterval = 2
+    private let animationWindow: TimeInterval = 1800
 
     func placeholder(in context: Context) -> TimerEntry {
         TimerEntry(
@@ -22,6 +27,7 @@ struct TimerProvider: AppIntentTimelineProvider {
             unit: .days,
             title: "Timer",
             theme: .aurora,
+            design: .christmasTree,
             fromAppSettings: true
         )
     }
@@ -40,6 +46,7 @@ struct TimerProvider: AppIntentTimelineProvider {
                 unit: shared.unit,
                 title: shared.displayTitle,
                 theme: shared.theme,
+                design: shared.design,
                 fromAppSettings: true
             )
         }
@@ -49,6 +56,7 @@ struct TimerProvider: AppIntentTimelineProvider {
             unit: configuration.unit,
             title: "Timer",
             theme: .aurora,
+            design: configuration.design,
             fromAppSettings: false
         )
     }
@@ -56,86 +64,56 @@ struct TimerProvider: AppIntentTimelineProvider {
     func timeline(for configuration: TimerConfigIntent, in context: Context) async -> Timeline<TimerEntry> {
         let now = Date()
         let base = entry(for: configuration, at: now)
-        let target = base.targetDate
-
-        // Stunden: Minuten und Sekunden ticken nativ über Text(timerInterval:),
-        // deshalb reicht ein Eintrag – neu berechnet wird stündlich bzw. kurz
-        // nachdem das Ziel erreicht wurde.
-        if base.unit == .hours {
-            var next = now.addingTimeInterval(3600)
-            if target > now, target < next {
-                next = target.addingTimeInterval(5)
-            }
-            if target <= now, now.timeIntervalSince(target) < 60 {
-                next = now.addingTimeInterval(10)
-            }
-            return Timeline(entries: [base], policy: .after(next))
-        }
-
-        // Alle anderen Stufen: Einträge im passenden Takt vorausberechnen,
-        // damit die Zahlen ohne Nachladen weiterzählen.
-        let step: TimeInterval
-        let count: Int
-        switch base.unit {
-        case .days:
-            step = 60
-            count = 60          // eine Minute, eine Stunde weit
-        case .weeks:
-            step = 900
-            count = 48          // 15 Minuten, zwölf Stunden weit
-        case .months, .years:
-            step = 3600
-            count = 24          // stündlich, einen Tag weit
-        case .hours:
-            step = hourlyStep
-            count = 1
-        }
+        let count = max(2, Int(animationWindow / animationStep))
 
         let entries: [TimerEntry] = (0..<count).map { index in
             TimerEntry(
-                date: now.addingTimeInterval(Double(index) * step),
-                targetDate: target,
+                date: now.addingTimeInterval(Double(index) * animationStep),
+                targetDate: base.targetDate,
                 unit: base.unit,
                 title: base.title,
                 theme: base.theme,
+                design: base.design,
                 fromAppSettings: base.fromAppSettings
             )
         }
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Double(count) * step)))
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Double(count) * animationStep)))
     }
 }
 
-// MARK: - Widget
+// MARK: - Widget-Ansicht
 
 struct TimerWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
     let entry: TimerEntry
 
-    private var breakdown: TimerBreakdown {
-        TimerMath.breakdown(from: entry.date, to: entry.targetDate)
+    private var values: TimerValues {
+        TimerMath.values(from: entry.date, to: entry.targetDate, unit: entry.unit)
     }
 
-    private var isPast: Bool {
-        entry.targetDate <= entry.date
-    }
+    private var isPast: Bool { entry.targetDate <= entry.date }
 
-    /// Zeitraum für die nativ animierten Widget-Elemente.
+    /// Zeit in Sekunden – steuert Schneefall, Funkeln und Rotation.
+    private var phase: Double { entry.date.timeIntervalSinceReferenceDate }
+
+    /// Zeitraum für die nativ animierten Widget-Elemente (tickende Uhrzeit).
     private var tickerRange: ClosedRange<Date> {
         if isPast {
             let end = max(entry.date.addingTimeInterval(60 * 60 * 24 * 365 * 30), entry.targetDate)
             return entry.targetDate...max(end, entry.targetDate.addingTimeInterval(60))
         }
-        let end = max(entry.targetDate, entry.date.addingTimeInterval(60))
+        let end = max(entry.targetDate.addingTimeInterval(1), entry.date.addingTimeInterval(60))
         return entry.date...end
     }
 
     var body: some View {
         content
             .containerBackground(for: .widget) {
-                if family == .accessoryRectangular || family == .accessoryCircular || family == .accessoryInline {
+                switch family {
+                case .accessoryRectangular, .accessoryCircular, .accessoryInline:
                     Color.clear
-                } else {
-                    TimerWidgetBackground(theme: entry.theme)
+                default:
+                    TimerBackdrop(design: entry.design, theme: entry.theme, phase: phase)
                 }
             }
     }
@@ -148,113 +126,169 @@ struct TimerWidgetEntryView: View {
         case .accessoryCircular:
             accessoryCircular
         case .systemSmall:
-            mainCard(numberSize: 28, showFooter: false)
+            smallLayout
         case .systemLarge:
-            mainCard(numberSize: 52, showFooter: true)
+            largeLayout
         default:
-            mainCard(numberSize: 44, showFooter: true)
+            mediumLayout
         }
     }
 
-    // MARK: Große Kacheln
+    // MARK: Kleine Kachel
 
-    private func mainCard(numberSize: CGFloat, showFooter: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
+    private var smallLayout: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            header(compact: true)
 
             Spacer(minLength: 0)
 
-            if entry.unit == .hours {
-                liveTicker(size: numberSize)
+            if entry.design == .christmasTree {
+                HStack(alignment: .bottom, spacing: 4) {
+                    digitsOrTicker(size: 22, alignLeading: true)
+                    ChristmasTreeView(phase: phase, progress: values.cycleProgress)
+                        .frame(width: 40, height: 62)
+                }
             } else {
-                columns(numberSize: numberSize)
+                digitsOrTicker(size: 26, alignLeading: false)
             }
 
             Spacer(minLength: 0)
-
-            if showFooter {
-                footer
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
+    // MARK: Mittlere Kachel
+
+    private var mediumLayout: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                header(compact: false)
+
+                Spacer(minLength: 0)
+
+                digitsOrTicker(size: 34, alignLeading: false)
+
+                Spacer(minLength: 0)
+
+                if entry.design != .christmasTree {
+                    footer
+                }
+            }
+
+            if entry.design == .christmasTree {
+                ChristmasTreeView(phase: phase, progress: values.cycleProgress)
+                    .frame(width: 82, height: 108)
+            }
+        }
+    }
+
+    // MARK: Große Kachel
+
+    private var largeLayout: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header(compact: false)
+
+            digitsOrTicker(size: 54, alignLeading: false)
+
+            if entry.design == .christmasTree {
+                ChristmasTreeView(phase: phase, progress: values.cycleProgress)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 150)
+            } else {
+                Spacer(minLength: 0)
+                Image(systemName: entry.design == .winter ? "snowflake" : "sparkles")
+                    .font(.system(size: 54, weight: .ultraLight))
+                    .foregroundStyle(.white.opacity(0.22))
+                    .rotationEffect(.degrees(entry.design == .winter ? phase * 12 : 0))
+                    .frame(maxWidth: .infinity)
+                Spacer(minLength: 0)
+            }
+
+            footer
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: Bausteine
+
+    private func header(compact: Bool) -> some View {
+        HStack(spacing: 5) {
             Image(systemName: "sparkles")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: compact ? 9 : 11, weight: .bold))
                 .foregroundStyle(entry.theme.secondary)
 
             Text(entry.title.uppercased())
-                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                .tracking(1.4)
-                .foregroundStyle(.white.opacity(0.68))
+                .font(.system(size: compact ? 9 : 10, weight: .heavy, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.72))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
             Spacer(minLength: 0)
 
             if isPast {
-                Text("ZIEL ERREICHT")
+                Text(compact ? "🎉" : "ZIEL ERREICHT")
                     .font(.system(size: 8, weight: .heavy, design: .rounded))
                     .tracking(0.8)
                     .foregroundStyle(entry.theme.secondary)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, compact ? 4 : 6)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(entry.theme.secondary.opacity(0.16)))
             } else {
                 Text(entry.unit.title.uppercased())
                     .font(.system(size: 8, weight: .heavy, design: .rounded))
                     .tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .padding(.horizontal, 6)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .padding(.horizontal, compact ? 4 : 6)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(.white.opacity(0.08)))
+                    .background(Capsule().fill(.white.opacity(0.10)))
+                    .lineLimit(1)
             }
         }
     }
 
-    private func columns(numberSize: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            ForEach(entry.unit.components) { component in
-                VStack(spacing: 2) {
-                    Text("\(breakdown.value(for: component))")
-                        .font(.system(size: numberSize, weight: .black, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.4)
-                        .contentTransition(.numericText(countsDown: !breakdown.isPast))
+    @ViewBuilder
+    private func digitsOrTicker(size: CGFloat, alignLeading: Bool) -> some View {
+        if entry.unit == .hours {
+            VStack(alignment: alignLeading ? .leading : .center, spacing: 2) {
+                Text(timerInterval: tickerRange, countsDown: !isPast, showsHours: true)
+                    .font(.system(size: size * 1.1, weight: .black, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .frame(maxWidth: .infinity, alignment: alignLeading ? .leading : .center)
 
-                    Text(component.shortLabel)
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(0.7)
-                        .foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                Text("STD · MIN · SEK")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(0.7)
+                    .foregroundStyle(.white.opacity(0.58))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: alignLeading ? .leading : .center)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(entry.unit.components) { component in
+                    VStack(spacing: 1) {
+                        Text("\(values.value(for: component))")
+                            .font(.system(size: size, weight: .black, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                            .contentTransition(.numericText(countsDown: !values.isPast))
+
+                        Text(component.shortLabel)
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .tracking(0.7)
+                            .foregroundStyle(.white.opacity(0.58))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
             }
-        }
-    }
-
-    private func liveTicker(size: CGFloat) -> some View {
-        VStack(spacing: 3) {
-            Text(timerInterval: tickerRange, countsDown: !isPast, showsHours: true)
-                .font(.system(size: size, weight: .black, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .frame(maxWidth: .infinity)
-
-            Text("STD · MIN · SEK")
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .tracking(0.7)
-                .foregroundStyle(.white.opacity(0.55))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity)
         }
     }
 
@@ -268,7 +302,7 @@ struct TimerWidgetEntryView: View {
                  ? "Seit \(entry.targetDate.timerTargetLabel) – zählt hoch"
                  : "Ziel: \(entry.targetDate.timerTargetLabel)")
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(.white.opacity(0.62))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -294,12 +328,12 @@ struct TimerWidgetEntryView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
             } else {
-                Text(breakdown.values(for: entry.unit.components).map { String($0) }.joined(separator: " : "))
+                Text(values.values.map { String($0) }.joined(separator: " : "))
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText(countsDown: !breakdown.isPast))
+                    .contentTransition(.numericText(countsDown: !values.isPast))
             }
 
             Text(entry.targetDate.timerTargetLabel)
@@ -325,11 +359,11 @@ struct TimerWidgetEntryView: View {
                 }
                 .progressViewStyle(.circular)
             } else {
-                ProgressView(timerInterval: entry.date...max(entry.targetDate, entry.date.addingTimeInterval(1)), countsDown: true) {
+                ProgressView(timerInterval: entry.date...max(entry.targetDate, entry.date.addingTimeInterval(1)), countsDown: !isPast) {
                     EmptyView()
                 } currentValueLabel: {
                     VStack(spacing: 0) {
-                        Text("\(breakdown.value(for: entry.unit.component))")
+                        Text("\(values.values.first ?? 0)")
                             .font(.system(size: 20, weight: .black, design: .rounded))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -348,40 +382,6 @@ struct TimerWidgetEntryView: View {
     }
 }
 
-struct TimerWidgetBackground: View {
-    let theme: TimerTheme
-
-    var body: some View {
-        ZStack {
-            theme.widgetGradient
-
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [theme.primary.opacity(0.62), theme.primary.opacity(0.0)],
-                        center: .center,
-                        startRadius: 2,
-                        endRadius: 150
-                    )
-                )
-                .frame(width: 300, height: 300)
-                .offset(x: 90, y: -110)
-
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [theme.secondary.opacity(0.42), theme.secondary.opacity(0.0)],
-                        center: .center,
-                        startRadius: 2,
-                        endRadius: 130
-                    )
-                )
-                .frame(width: 260, height: 260)
-                .offset(x: -100, y: 130)
-        }
-    }
-}
-
 // MARK: - Widget-Definition
 
 struct TimerWidget: Widget {
@@ -396,7 +396,7 @@ struct TimerWidget: Widget {
             TimerWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Timer")
-        .description("Countdown bis zu deinem Ziel – mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle und zwei weiteren Stellen. Die Werte stellst du in der App ein.")
+        .description("Countdown in drei Designs – Klassisch, Weihnachtsbaum und Winterzauber – mit Schnee, funkelnden Lichtern und live tickenden Zahlen. Die Werte stellst du in der App ein.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
     }
 }

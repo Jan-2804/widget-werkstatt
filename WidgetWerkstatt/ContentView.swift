@@ -45,7 +45,7 @@ struct ContentView: View {
         .confettiCannon(
             trigger: $confettiTrigger,
             num: 46,
-            colors: theme.confettiColors,
+            colors: settings.design == .christmasTree ? [.red, .green, .yellow, .white, .mint] : theme.confettiColors,
             confettiSize: 9,
             radius: 240
         )
@@ -60,7 +60,7 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Hintergrund
+    // MARK: Hintergrund der App
 
     private var background: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !settings.animationsEnabled)) { context in
@@ -109,100 +109,146 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Live-Vorschau
+    // MARK: Live-Vorschau (sieht aus wie das Widget)
 
     private var previewCard: some View {
-        TimelineView(.periodic(from: .now, by: 0.05)) { context in
-            let breakdown = TimerMath.breakdown(from: context.date, to: settings.targetDate)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !settings.animationsEnabled)) { context in
+            let now = context.date
+            let values = TimerMath.values(from: now, to: settings.targetDate, unit: settings.unit)
             let components = settings.unit.components
-            let reached = context.date >= settings.targetDate
             let lastComponent = components.last
+            let reached = now >= settings.targetDate
+            let phase = now.timeIntervalSinceReferenceDate
 
-            VStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    Label("Live-Vorschau", systemImage: "sparkles")
-                        .font(.headline)
-                        .shimmering(active: settings.animationsEnabled)
+            ZStack {
+                TimerBackdrop(design: settings.design, theme: theme, phase: phase)
 
-                    Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 12) {
+                    // Kopfzeile
+                    HStack(spacing: 8) {
+                        Label("Live-Vorschau", systemImage: "sparkles")
+                            .font(.subheadline.weight(.bold))
+                            .shimmering(active: settings.animationsEnabled)
 
-                    Button {
-                        celebrate()
-                    } label: {
-                        Image(systemName: "party.popper.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(.white.opacity(0.10)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Animation abspielen")
-
-                    Text((settings.title.isEmpty ? settings.unit.title : settings.displayTitle).uppercased())
-                        .font(.caption.weight(.bold))
-                        .tracking(1.0)
-                        .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(.white.opacity(0.12)))
-                }
-
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(components) { component in
-                        let value = breakdown.value(for: component)
-                        VStack(spacing: 4) {
-                            Text("\(value)")
-                                .font(.system(size: 38, weight: .black, design: .rounded))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.5)
-                                .contentTransition(.numericText(countsDown: !breakdown.isPast))
-                                .animation(.snappy(duration: 0.25), value: value)
-                                .changeEffect(
-                                    .spray(origin: .center) {
-                                        Image(systemName: "sparkle")
-                                            .font(.system(size: 11, weight: .bold))
-                                            .foregroundStyle(theme.secondary)
-                                    },
-                                    value: value,
-                                    isEnabled: settings.animationsEnabled && component == lastComponent
-                                )
-                            Text(component.longLabel.uppercased())
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .tracking(0.8)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-
-                PulsingBar(date: context.date, theme: theme, animated: settings.animationsEnabled)
-
-                if reached {
-                    HStack(spacing: 10) {
-                        LottieView(animation: .named("success"))
-                            .playing(loopMode: .playOnce)
-                            .resizable()
-                            .frame(width: 48, height: 48)
-                            .id(celebrationID)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Ziel erreicht 🎉")
-                                .font(.footnote.weight(.bold))
-                            Text("Der Timer zählt jetzt hoch.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
                         Spacer(minLength: 0)
+
+                        Button {
+                            celebrate()
+                        } label: {
+                            Image(systemName: "party.popper.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(.white.opacity(0.12)))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Animation abspielen")
+
+                        Text((settings.title.isEmpty ? settings.unit.title : settings.displayTitle).uppercased())
+                            .font(.caption.weight(.bold))
+                            .tracking(1.0)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(.white.opacity(0.14)))
                     }
-                } else {
-                    Text("Ziel: \(settings.targetDate.timerTargetLabel)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    // Zahlen
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(components) { component in
+                            let value = values.value(for: component)
+                            VStack(spacing: 4) {
+                                Text("\(value)")
+                                    .font(.system(size: 38, weight: .black, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.5)
+                                    .contentTransition(.numericText(countsDown: !values.isPast))
+                                    .animation(.snappy(duration: 0.25), value: value)
+                                    .changeEffect(
+                                        .spray(origin: .center) {
+                                            Image(systemName: "sparkle")
+                                                .font(.system(size: 11, weight: .bold))
+                                                .foregroundStyle(theme.secondary)
+                                        },
+                                        value: value,
+                                        isEnabled: settings.animationsEnabled && component == lastComponent
+                                    )
+                                Text(component.longLabel.uppercased())
+                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                    .tracking(0.8)
+                                    .foregroundStyle(.white.opacity(0.65))
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+
+                    PulsingBar(date: now, theme: theme, animated: settings.animationsEnabled)
+
+                    if settings.design == .christmasTree {
+                        HStack(alignment: .center, spacing: 12) {
+                            ChristmasTreeView(phase: phase, progress: values.cycleProgress)
+                                .frame(width: 104, height: 132)
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                if reached {
+                                    Label("Ziel erreicht 🎉", systemImage: "checkmark.seal.fill")
+                                        .font(.footnote.weight(.bold))
+                                        .foregroundStyle(theme.secondary)
+                                } else {
+                                    Text("Ziel: \(settings.targetDate.timerTargetLabel)")
+                                        .font(.footnote.weight(.semibold))
+                                }
+
+                                Text("Die Lichter gehen mit jeder Minute mehr an – im Widget wie hier.")
+                                    .font(.caption2)
+                                    .foregroundStyle(.white.opacity(0.65))
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if reached && settings.animationsEnabled {
+                                    LottieView(animation: .named("success"))
+                                        .playing(loopMode: .playOnce)
+                                        .resizable()
+                                        .frame(width: 54, height: 40)
+                                        .id(celebrationID)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    } else if reached {
+                        HStack(spacing: 10) {
+                            if settings.animationsEnabled {
+                                LottieView(animation: .named("success"))
+                                    .playing(loopMode: .playOnce)
+                                    .resizable()
+                                    .frame(width: 48, height: 48)
+                                    .id(celebrationID)
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Ziel erreicht 🎉")
+                                    .font(.footnote.weight(.bold))
+                                Text("Der Timer zählt jetzt hoch.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    } else {
+                        Text("Ziel: \(settings.targetDate.timerTargetLabel)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+                .padding(18)
             }
-            .padding(18)
-            .background(cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(.white.opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
         }
     }
 
@@ -217,6 +263,50 @@ struct ContentView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+            // Design
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Design")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 10) {
+                    ForEach(TimerDesign.allCases) { item in
+                        Button {
+                            withAnimation(.snappy(duration: 0.35)) {
+                                settings.design = item
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Text(item.emoji)
+                                    .font(.system(size: 26))
+                                Text(item.title)
+                                    .font(.caption2.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(.white.opacity(item == settings.design ? 0.16 : 0.06))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(item == settings.design ? theme.primary : .clear, lineWidth: 1.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Text(settings.design.subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .animation(.snappy, value: settings.designRaw)
+            }
+
+            // Beschriftung
             VStack(alignment: .leading, spacing: 6) {
                 Text("Beschriftung")
                     .font(.subheadline.weight(.semibold))
@@ -237,6 +327,7 @@ struct ContentView: View {
             )
             .font(.subheadline.weight(.semibold))
 
+            // Höchste Stelle
             VStack(alignment: .leading, spacing: 8) {
                 Text("Höchste Stelle")
                     .font(.subheadline.weight(.semibold))
@@ -256,6 +347,7 @@ struct ContentView: View {
                     .animation(.snappy, value: settings.unitRaw)
             }
 
+            // Farbe
             VStack(alignment: .leading, spacing: 10) {
                 Text("Farbe")
                     .font(.subheadline.weight(.semibold))
@@ -306,7 +398,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Animationen")
                         .font(.subheadline.weight(.semibold))
-                    Text("Konfetti, Funken, Glanz und Hintergrund-Bewegung in der App.")
+                    Text("Schnee, funkelnde Lichter, Konfetti und Glanz – in der App und im Widget.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -375,11 +467,19 @@ struct ContentView: View {
                         .font(.subheadline.weight(.bold))
                     Text(isSyncing
                          ? "Alles, was du hier einstellst, landet sofort im Timer-Widget. Mit „Nur dieses Widget“ beim Bearbeiten des Widgets kannst du einzelne Widgets trotzdem abweichend einstellen."
-                         : "Deine Signatur erlaubt dieser Installation keinen Zugriff auf den gemeinsamen Speicher. Stelle das Widget dann direkt ein: Widget lange drücken → „Widget bearbeiten“ → Quelle „Nur dieses Widget“ und dort Zielzeitpunkt und höchste Stelle wählen.")
+                         : "Deine Signatur erlaubt dieser Installation keinen Zugriff auf den gemeinsamen Speicher. Stelle das Widget dann direkt ein: Widget lange drücken → „Widget bearbeiten“ → Quelle „Nur dieses Widget“ und dort Zielzeitpunkt, höchste Stelle und Design wählen. Tipp: In AltStore die App einmal aktualisieren („Refresh All“), damit AltStore die App Group einrichten kann.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+
+            if isSyncing, let groupUsed = SharedConfig.resolvedAppGroupID {
+                Text("App Group: \(groupUsed)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
 
             Button {
@@ -456,7 +556,7 @@ struct ContentView: View {
             Text("Widget hinzufügen")
                 .font(.headline)
 
-            step(1, "Hier in der App Zielzeitpunkt, höchste Stelle und Farbe einstellen.")
+            step(1, "Hier in der App Zielzeitpunkt, höchste Stelle, Design und Farbe einstellen.")
             step(2, "Home-Bildschirm lange drücken, bis die Symbole wackeln.")
             step(3, "Oben links auf „+“ tippen und nach „Widget-Werkstatt“ suchen.")
             step(4, "Timer-Widget in der gewünschten Größe hinzufügen – es übernimmt automatisch deine Einstellungen.")
@@ -531,7 +631,7 @@ struct ContentView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
     }
 
     private var cardBackground: some View {
@@ -556,7 +656,7 @@ struct PulsingBar: View {
             let progress = animated ? 0.62 + 0.34 * sin(t * 2.4) : 0.8
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(.white.opacity(0.08))
+                    .fill(.white.opacity(0.10))
                 Capsule()
                     .fill(
                         LinearGradient(

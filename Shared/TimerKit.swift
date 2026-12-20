@@ -86,9 +86,6 @@ enum TimerUnit: String, CaseIterable, Identifiable, AppEnum {
     }
 
     /// Drei Stellen: die gewählte höchste Stelle plus die zwei nächstkleineren.
-    /// Jahre → Jahre, Monate, Wochen · Monate → Monate, Wochen, Tage ·
-    /// Wochen → Wochen, Tage, Stunden · Tage → Tage, Stunden, Minuten ·
-    /// Stunden → Stunden, Minuten, Sekunden.
     var components: [TimerComponent] {
         let chain: [TimerComponent] = [.years, .months, .weeks, .days, .hours, .minutes, .seconds]
         let start = component.chainIndex
@@ -102,61 +99,46 @@ enum TimerUnit: String, CaseIterable, Identifiable, AppEnum {
     }
 }
 
-// MARK: - Berechnung
+// MARK: - Designs
 
-struct TimerBreakdown: Equatable {
-    var years = 0
-    var months = 0
-    var weeks = 0
-    var days = 0
-    var hours = 0
-    var minutes = 0
-    var seconds = 0
-    var isPast = false
+/// Das Aussehen des Widgets – es gibt immer mehr Designs dazu.
+enum TimerDesign: String, CaseIterable, Identifiable, AppEnum, Codable {
+    case classic
+    case christmasTree
+    case winter
 
-    func value(for component: TimerComponent) -> Int {
-        switch component {
-        case .years: return years
-        case .months: return months
-        case .weeks: return weeks
-        case .days: return days
-        case .hours: return hours
-        case .minutes: return minutes
-        case .seconds: return seconds
+    var id: String { rawValue }
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = TypeDisplayRepresentation(name: "Design")
+
+    static var caseDisplayRepresentations: [TimerDesign: DisplayRepresentation] = [
+        .classic: DisplayRepresentation(title: "Klassisch", subtitle: "Leuchtende Farben, klare Zahlen"),
+        .christmasTree: DisplayRepresentation(title: "Weihnachtsbaum", subtitle: "Geschmückter Baum mit Schneefall"),
+        .winter: DisplayRepresentation(title: "Winterzauber", subtitle: "Eiskristall und Schneegestöber")
+    ]
+
+    var title: String {
+        switch self {
+        case .classic: return "Klassisch"
+        case .christmasTree: return "Weihnachtsbaum"
+        case .winter: return "Winterzauber"
         }
     }
 
-    func values(for components: [TimerComponent]) -> [Int] {
-        components.map { value(for: $0) }
+    var emoji: String {
+        switch self {
+        case .classic: return "✨"
+        case .christmasTree: return "🎄"
+        case .winter: return "❄️"
+        }
     }
-}
 
-enum TimerMath {
-    /// Zerlegt die Zeitspanne zwischen zwei Daten in Jahre, Monate, Wochen,
-    /// Tage, Stunden, Minuten und Sekunden. Läuft das Ziel in der
-    /// Vergangenheit, werden die Werte ab dem Ziel hochgezählt (`isPast`).
-    static func breakdown(from start: Date, to end: Date, calendar: Calendar = .current) -> TimerBreakdown {
-        let isPast = end < start
-        let earlier = isPast ? end : start
-        let later = isPast ? start : end
-
-        let comps = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: earlier,
-            to: later
-        )
-
-        var result = TimerBreakdown()
-        result.years = comps.year ?? 0
-        result.months = comps.month ?? 0
-        let totalDays = comps.day ?? 0
-        result.weeks = totalDays / 7
-        result.days = totalDays % 7
-        result.hours = comps.hour ?? 0
-        result.minutes = comps.minute ?? 0
-        result.seconds = comps.second ?? 0
-        result.isPast = isPast
-        return result
+    var subtitle: String {
+        switch self {
+        case .classic: return "Klare Zahlen mit wandernden Lichtflecken."
+        case .christmasTree: return "Baum mit Stern, Lichtern und Schneefall – die Lichter gehen mit jeder Runde mehr an."
+        case .winter: return "Drehendes Eiskristall im Schneegestöber."
+        }
     }
 }
 
@@ -205,16 +187,21 @@ struct TimerConfigIntent: WidgetConfigurationIntent {
     @Parameter(title: "Quelle", default: .appSettings)
     var source: TimerSource
 
+    @Parameter(title: "Design", default: .christmasTree)
+    var design: TimerDesign
+
     init() {
         self.targetDate = TimerConfigIntent.defaultTarget
         self.unit = .days
         self.source = .appSettings
+        self.design = .christmasTree
     }
 
-    init(targetDate: Date, unit: TimerUnit, source: TimerSource = .appSettings) {
+    init(targetDate: Date, unit: TimerUnit, source: TimerSource = .appSettings, design: TimerDesign = .christmasTree) {
         self.targetDate = targetDate
         self.unit = unit
         self.source = source
+        self.design = design
     }
 
     static var defaultTarget: Date {
@@ -226,7 +213,80 @@ struct TimerConfigIntent: WidgetConfigurationIntent {
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Timer – Quelle: \(\.$source)")
+        Summary("Timer – Quelle: \(.$source)")
+    }
+}
+
+// MARK: - Berechnung
+
+/// Die drei angezeigten Werte passend zur gewählten höchsten Stelle.
+struct TimerValues: Equatable {
+    let unit: TimerUnit
+    let values: [Int]
+    let isPast: Bool
+    /// Fortschritt innerhalb der kleinsten angezeigten Stelle (0…1) – treibt die Deko-Animation.
+    let cycleProgress: Double
+
+    func value(for component: TimerComponent) -> Int {
+        guard let index = unit.components.firstIndex(of: component), index < values.count else { return 0 }
+        return values[index]
+    }
+}
+
+enum TimerMath {
+    /// Zerlegt die Zeitspanne zwischen Start und Ziel in genau drei Stellen,
+    /// beginnend bei der gewählten höchsten Stelle. Beispiel „Stunden“:
+    /// Gesamtstunden, Minuten, Sekunden (41 · 50 · 49). Beispiel „Tage“:
+    /// Gesamttage, Stunden, Minuten.
+    static func values(from start: Date, to end: Date, unit: TimerUnit, calendar: Calendar = .current) -> TimerValues {
+        let isPast = end < start
+        let earlier = isPast ? end : start
+        let later = isPast ? start : end
+
+        let comps = calendar.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second],
+            from: earlier,
+            to: later
+        )
+
+        let years = comps.year ?? 0
+        let months = comps.month ?? 0
+        let days = comps.day ?? 0
+        let hours = comps.hour ?? 0
+        let minutes = comps.minute ?? 0
+        let seconds = comps.second ?? 0
+
+        let totalDays = calendar.dateComponents([.day], from: earlier, to: later).day ?? (days)
+        let totalHours = calendar.dateComponents([.hour], from: earlier, to: later).hour ?? (days * 24 + hours)
+        let totalMonths = years * 12 + months
+
+        let values: [Int]
+        let cycleProgress: Double
+
+        switch unit {
+        case .years:
+            values = [years, months, days / 7]
+            cycleProgress = 1 - Double(days % 7) / 7
+        case .months:
+            values = [totalMonths, days / 7, days % 7]
+            cycleProgress = 1 - Double(days % 7) / 7
+        case .weeks:
+            values = [totalDays / 7, totalDays % 7, hours]
+            cycleProgress = 1 - Double(hours) / 24
+        case .days:
+            values = [totalDays, hours, minutes]
+            cycleProgress = 1 - Double(minutes) / 60
+        case .hours:
+            values = [totalHours, minutes, seconds]
+            cycleProgress = 1 - Double(seconds) / 60
+        }
+
+        return TimerValues(
+            unit: unit,
+            values: values,
+            isPast: isPast,
+            cycleProgress: isPast ? 1 : min(max(cycleProgress, 0), 1)
+        )
     }
 }
 

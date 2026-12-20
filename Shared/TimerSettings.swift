@@ -1,31 +1,60 @@
 import Foundation
 import SwiftUI
 import WidgetKit
+import AppIntents
+import Security
 
 // MARK: - App Group
 
 /// Gemeinsamer Speicherort von App und Widget.
+///
+/// Wichtig: AltStore & SideStore hängen beim Signieren mit einer freien Apple-ID
+/// die Team-ID an jede App Group an (z. B. `group.com.janwilke.widgetwerkstatt.ABC123XYZ`)
+/// und schreiben die tatsächlich zugewiesenen IDs in die Info.plist (`ALTAppGroups`).
+/// Deshalb suchen wir die Gruppe, die auf diesem Gerät wirklich funktioniert.
 enum SharedConfig {
-    /// Muss mit den Entitlements beider Targets und der AltStore-Quelle übereinstimmen.
-    static let appGroupID = "group.com.janwilke.widgetwerkstatt"
+    static let baseAppGroupID = "group.com.janwilke.widgetwerkstatt"
     static let widgetKind = "WidgetWerkstattTimer"
-    static let settingsKey = "timer.settings.v2"
+    static let settingsKey = "timer.settings.v3"
 
-    /// Liefert die geteilten UserDefaults – oder `nil`, wenn die Signatur keinen
-    /// Zugriff auf die App Group erlaubt (z. B. bei manchen Sideload-Setups).
+    /// Alle IDs, unter denen die App Group auf diesem Gerät laufen kann –
+    /// zuerst die von AltStore/SideStore eingetragenen, zuletzt der eigene Build.
+    static let appGroupCandidates: [String] = {
+        var ids: [String] = []
+
+        let injected = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? []
+        // Bevorzugt die Gruppe, die zu unserer App gehört (enthält „widgetwerkstatt“).
+        ids.append(contentsOf: injected.filter { $0.contains("widgetwerkstatt") }.sorted { $0.count < $1.count })
+        ids.append(contentsOf: injected.filter { !$0.contains("widgetwerkstatt") })
+
+        ids.append(baseAppGroupID)
+        ids.append(contentsOf: entitlementAppGroups)
+
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }
+    }()
+
+    /// App-Group-IDs aus den eigenen Entitlements (falls lesbar).
+    private static var entitlementAppGroups: [String] {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.application-groups" as CFString, nil) as? [String]
+        else { return [] }
+        return value
+    }
+
+    /// Die erste Kandidatin, für die es auf diesem Gerät wirklich einen Container gibt.
+    static let resolvedAppGroupID: String? = appGroupCandidates.first { id in
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil
+    }
+
+    /// Geteilte UserDefaults – oder `nil`, wenn keine App Group nutzbar ist.
     static var sharedDefaults: UserDefaults? {
-        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) != nil else {
-            return nil
-        }
-        return UserDefaults(suiteName: appGroupID)
+        guard let id = resolvedAppGroupID else { return nil }
+        return UserDefaults(suiteName: id)
     }
 
     static var isAppGroupAvailable: Bool {
-        containerURL != nil
-    }
-
-    private static var containerURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+        resolvedAppGroupID != nil
     }
 }
 
@@ -123,17 +152,26 @@ struct TimerSettings: Codable, Equatable {
     var title: String
     var themeRaw: String
     var animationsEnabled: Bool
+    var designRaw: String
 
-    init(targetDate: Date, unit: TimerUnit, title: String = "", theme: TimerTheme = .aurora, animationsEnabled: Bool = true) {
+    init(
+        targetDate: Date,
+        unit: TimerUnit,
+        title: String = "",
+        theme: TimerTheme = .aurora,
+        animationsEnabled: Bool = true,
+        design: TimerDesign = .christmasTree
+    ) {
         self.targetDate = targetDate
         self.unitRaw = unit.rawValue
         self.title = title
         self.themeRaw = theme.rawValue
         self.animationsEnabled = animationsEnabled
+        self.designRaw = design.rawValue
     }
 
     private enum CodingKeys: String, CodingKey {
-        case targetDate, unitRaw, title, themeRaw, animationsEnabled
+        case targetDate, unitRaw, title, themeRaw, animationsEnabled, designRaw
     }
 
     init(from decoder: Decoder) throws {
@@ -143,6 +181,7 @@ struct TimerSettings: Codable, Equatable {
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         themeRaw = try container.decodeIfPresent(String.self, forKey: .themeRaw) ?? TimerTheme.aurora.rawValue
         animationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .animationsEnabled) ?? true
+        designRaw = try container.decodeIfPresent(String.self, forKey: .designRaw) ?? TimerDesign.classic.rawValue
     }
 
     func encode(to encoder: Encoder) throws {
@@ -152,6 +191,7 @@ struct TimerSettings: Codable, Equatable {
         try container.encode(title, forKey: .title)
         try container.encode(themeRaw, forKey: .themeRaw)
         try container.encode(animationsEnabled, forKey: .animationsEnabled)
+        try container.encode(designRaw, forKey: .designRaw)
     }
 
     var unit: TimerUnit {
@@ -162,6 +202,11 @@ struct TimerSettings: Codable, Equatable {
     var theme: TimerTheme {
         get { TimerTheme(rawValue: themeRaw) ?? .aurora }
         set { themeRaw = newValue.rawValue }
+    }
+
+    var design: TimerDesign {
+        get { TimerDesign(rawValue: designRaw) ?? .christmasTree }
+        set { designRaw = newValue.rawValue }
     }
 
     var displayTitle: String {
@@ -199,6 +244,7 @@ struct TimerSettings: Codable, Equatable {
         UserDefaults.standard.set(data, forKey: SharedConfig.settingsKey)
         guard let defaults = SharedConfig.sharedDefaults else { return false }
         defaults.set(data, forKey: SharedConfig.settingsKey)
+        defaults.synchronize()
         return true
     }
 }
