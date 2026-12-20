@@ -49,7 +49,13 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="" \
-            2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 80
+            2>&1 | tee "$RUNNER_TEMP/build.log" > /dev/null
+          STATUS=${PIPESTATUS[0]}
+          echo '--- Fehler / Ergebnis ---'
+          grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)|BUILD (SUCCEEDED|FAILED)" "$RUNNER_TEMP/build.log" | sort -u | head -n 80 || true
+          echo '--- Ende Build-Log ---'
+          tail -n 25 "$RUNNER_TEMP/build.log"
+          exit $STATUS
 
       - name: IPA verpacken & App-Group-Entitlements signieren
         run: |
