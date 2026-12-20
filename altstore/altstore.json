@@ -22,6 +22,14 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.1.0",
+          "date": "2026-12-20",
+          "localizedDescription": "Einstellungen jetzt direkt in der App: Zielzeitpunkt, höchste Stelle, Beschriftung, Farbe und Animationen – alle Timer-Widgets übernehmen sie automatisch. Neu sind außerdem Konfetti, Funken- und Glanz-Effekte, eine Lottie-Erfolgsanimation, vier Farbschemata und ein runder Sperrbildschirm-Timer.",
+          "downloadURL": "https://github.com/Jan-2804/widget-werkstatt/releases/download/v1.1.0/WidgetWerkstatt.ipa",
+          "size": 2207557,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.0",
           "date": "2026-12-20",
           "localizedDescription": "Erste Version: Timer-Widget mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle plus zwei weitere Stellen, animierter Live-Vorschau in der App und Sperrbildschirm-Widget.",
