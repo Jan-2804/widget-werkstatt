@@ -226,12 +226,7 @@ struct TimerConfigIntent: WidgetConfigurationIntent {
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Timer – Quelle: \(\.$source)") {
-            When(\.$source, .equalTo, .widgetSettings) {
-                \.$targetDate
-                \.$unit
-            }
-        }
+        Summary("Timer – Quelle: \(\.$source)")
     }
 }
 
