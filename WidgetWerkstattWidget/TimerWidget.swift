@@ -7,29 +7,61 @@ struct TimerEntry: TimelineEntry {
     let date: Date
     let targetDate: Date
     let unit: TimerUnit
+    let title: String
+    let theme: TimerTheme
+    let fromAppSettings: Bool
 }
 
 struct TimerProvider: AppIntentTimelineProvider {
     private let hourlyStep: TimeInterval = 60
 
     func placeholder(in context: Context) -> TimerEntry {
-        TimerEntry(date: Date(), targetDate: TimerConfigIntent.defaultTarget, unit: .days)
+        TimerEntry(
+            date: Date(),
+            targetDate: TimerConfigIntent.defaultTarget,
+            unit: .days,
+            title: "Timer",
+            theme: .aurora,
+            fromAppSettings: true
+        )
     }
 
     func snapshot(for configuration: TimerConfigIntent, in context: Context) async -> TimerEntry {
-        TimerEntry(date: Date(), targetDate: configuration.targetDate, unit: configuration.unit)
+        entry(for: configuration, at: Date())
+    }
+
+    /// Wertet die Quelle aus: App-Einstellungen (App Group) oder die Werte,
+    /// die direkt am Widget eingestellt wurden.
+    private func entry(for configuration: TimerConfigIntent, at date: Date) -> TimerEntry {
+        if configuration.source == .appSettings, let shared = TimerSettings.loadShared() {
+            return TimerEntry(
+                date: date,
+                targetDate: shared.targetDate,
+                unit: shared.unit,
+                title: shared.displayTitle,
+                theme: shared.theme,
+                fromAppSettings: true
+            )
+        }
+        return TimerEntry(
+            date: date,
+            targetDate: configuration.targetDate,
+            unit: configuration.unit,
+            title: "Timer",
+            theme: .aurora,
+            fromAppSettings: false
+        )
     }
 
     func timeline(for configuration: TimerConfigIntent, in context: Context) async -> Timeline<TimerEntry> {
         let now = Date()
-        let target = configuration.targetDate
-        let unit = configuration.unit
+        let base = entry(for: configuration, at: now)
+        let target = base.targetDate
 
         // Stunden: Minuten und Sekunden ticken nativ über Text(timerInterval:),
         // deshalb reicht ein Eintrag – neu berechnet wird stündlich bzw. kurz
         // nachdem das Ziel erreicht wurde.
-        if unit == .hours {
-            let entry = TimerEntry(date: now, targetDate: target, unit: unit)
+        if base.unit == .hours {
             var next = now.addingTimeInterval(3600)
             if target > now, target < next {
                 next = target.addingTimeInterval(5)
@@ -37,14 +69,14 @@ struct TimerProvider: AppIntentTimelineProvider {
             if target <= now, now.timeIntervalSince(target) < 60 {
                 next = now.addingTimeInterval(10)
             }
-            return Timeline(entries: [entry], policy: .after(next))
+            return Timeline(entries: [base], policy: .after(next))
         }
 
         // Alle anderen Stufen: Einträge im passenden Takt vorausberechnen,
         // damit die Zahlen ohne Nachladen weiterzählen.
         let step: TimeInterval
         let count: Int
-        switch unit {
+        switch base.unit {
         case .days:
             step = 60
             count = 60          // eine Minute, eine Stunde weit
@@ -63,7 +95,10 @@ struct TimerProvider: AppIntentTimelineProvider {
             TimerEntry(
                 date: now.addingTimeInterval(Double(index) * step),
                 targetDate: target,
-                unit: unit
+                unit: base.unit,
+                title: base.title,
+                theme: base.theme,
+                fromAppSettings: base.fromAppSettings
             )
         }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Double(count) * step)))
@@ -84,13 +119,23 @@ struct TimerWidgetEntryView: View {
         entry.targetDate <= entry.date
     }
 
+    /// Zeitraum für die nativ animierten Widget-Elemente.
+    private var tickerRange: ClosedRange<Date> {
+        if isPast {
+            let end = max(entry.date.addingTimeInterval(60 * 60 * 24 * 365 * 30), entry.targetDate)
+            return entry.targetDate...max(end, entry.targetDate.addingTimeInterval(60))
+        }
+        let end = max(entry.targetDate, entry.date.addingTimeInterval(60))
+        return entry.date...end
+    }
+
     var body: some View {
         content
             .containerBackground(for: .widget) {
                 if family == .accessoryRectangular || family == .accessoryCircular || family == .accessoryInline {
                     Color.clear
                 } else {
-                    TimerWidgetBackground()
+                    TimerWidgetBackground(theme: entry.theme)
                 }
             }
     }
@@ -100,6 +145,8 @@ struct TimerWidgetEntryView: View {
         switch family {
         case .accessoryRectangular:
             accessoryRectangular
+        case .accessoryCircular:
+            accessoryCircular
         case .systemSmall:
             mainCard(numberSize: 28, showFooter: false)
         case .systemLarge:
@@ -136,13 +183,14 @@ struct TimerWidgetEntryView: View {
         HStack(spacing: 6) {
             Image(systemName: "sparkles")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(TimerPalette.cyan)
-                .symbolEffect(.pulse, options: .repeating)
+                .foregroundStyle(entry.theme.secondary)
 
-            Text(entry.unit.title.uppercased())
+            Text(entry.title.uppercased())
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .tracking(1.4)
-                .foregroundStyle(.white.opacity(0.62))
+                .foregroundStyle(.white.opacity(0.68))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
 
             Spacer(minLength: 0)
 
@@ -150,10 +198,18 @@ struct TimerWidgetEntryView: View {
                 Text("ZIEL ERREICHT")
                     .font(.system(size: 8, weight: .heavy, design: .rounded))
                     .tracking(0.8)
-                    .foregroundStyle(TimerPalette.cyan)
+                    .foregroundStyle(entry.theme.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(TimerPalette.cyan.opacity(0.16)))
+                    .background(Capsule().fill(entry.theme.secondary.opacity(0.16)))
+            } else {
+                Text(entry.unit.title.uppercased())
+                    .font(.system(size: 8, weight: .heavy, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(.white.opacity(0.08)))
             }
         }
     }
@@ -183,13 +239,8 @@ struct TimerWidgetEntryView: View {
     }
 
     private func liveTicker(size: CGFloat) -> some View {
-        let lower = isPast ? entry.targetDate : entry.date
-        let upper = isPast
-            ? max(entry.date.addingTimeInterval(60 * 60 * 24 * 365 * 30), entry.targetDate)
-            : max(entry.targetDate, entry.date)
-
-        return VStack(spacing: 3) {
-            Text(timerInterval: lower...upper, countsDown: !isPast, showsHours: true)
+        VStack(spacing: 3) {
+            Text(timerInterval: tickerRange, countsDown: !isPast, showsHours: true)
                 .font(.system(size: size, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -211,7 +262,7 @@ struct TimerWidgetEntryView: View {
         HStack(spacing: 6) {
             Image(systemName: isPast ? "checkmark.seal.fill" : "flag.checkered")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(TimerPalette.accent)
+                .foregroundStyle(entry.theme.primary)
 
             Text(isPast
                  ? "Seit \(entry.targetDate.timerTargetLabel) – zählt hoch"
@@ -230,18 +281,14 @@ struct TimerWidgetEntryView: View {
             HStack(spacing: 4) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
-                    .symbolEffect(.pulse, options: .repeating)
-                Text("Timer · \(entry.unit.title)")
+                Text("\(entry.title) · \(entry.unit.title)")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
             }
             .foregroundStyle(.secondary)
 
             if entry.unit == .hours {
-                let lower = isPast ? entry.targetDate : entry.date
-                let upper = isPast
-                    ? max(entry.date.addingTimeInterval(60 * 60 * 24 * 365 * 30), entry.targetDate)
-                    : max(entry.targetDate, entry.date)
-                Text(timerInterval: lower...upper, countsDown: !isPast, showsHours: true)
+                Text(timerInterval: tickerRange, countsDown: !isPast, showsHours: true)
                     .font(.system(size: 22, weight: .black, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -262,24 +309,56 @@ struct TimerWidgetEntryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// Runder Sperrbildschirm-Timer: der Fortschrittsring läuft nativ animiert mit.
+    private var accessoryCircular: some View {
+        Group {
+            if entry.unit == .hours {
+                ProgressView(timerInterval: tickerRange, countsDown: !isPast) {
+                    EmptyView()
+                } currentValueLabel: {
+                    Text(timerInterval: tickerRange, countsDown: !isPast, showsHours: true)
+                        .font(.system(size: 13, weight: .black, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
+                }
+                .progressViewStyle(.circular)
+            } else {
+                ProgressView(timerInterval: entry.date...max(entry.targetDate, entry.date.addingTimeInterval(1)), countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    VStack(spacing: 0) {
+                        Text("\(breakdown.value(for: entry.unit.component))")
+                            .font(.system(size: 20, weight: .black, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        Text(entry.unit.component.shortLabel)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .tracking(0.5)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                    }
+                }
+                .progressViewStyle(.circular)
+            }
+        }
+        .widgetAccentable()
+    }
 }
 
 struct TimerWidgetBackground: View {
+    let theme: TimerTheme
+
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.09, green: 0.07, blue: 0.20),
-                    Color(red: 0.04, green: 0.06, blue: 0.15)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            theme.widgetGradient
 
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [TimerPalette.accent.opacity(0.62), TimerPalette.accent.opacity(0.0)],
+                        colors: [theme.primary.opacity(0.62), theme.primary.opacity(0.0)],
                         center: .center,
                         startRadius: 2,
                         endRadius: 150
@@ -291,7 +370,7 @@ struct TimerWidgetBackground: View {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [TimerPalette.cyan.opacity(0.42), TimerPalette.cyan.opacity(0.0)],
+                        colors: [theme.secondary.opacity(0.42), theme.secondary.opacity(0.0)],
                         center: .center,
                         startRadius: 2,
                         endRadius: 130
@@ -317,7 +396,7 @@ struct TimerWidget: Widget {
             TimerWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Timer")
-        .description("Countdown bis zu deinem Ziel – mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle und zwei weiteren Stellen.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+        .description("Countdown bis zu deinem Ziel – mit Jahren, Monaten, Wochen, Tagen oder Stunden als höchster Stelle und zwei weiteren Stellen. Die Werte stellst du in der App ein.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
     }
 }

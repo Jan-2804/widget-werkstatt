@@ -15,7 +15,7 @@
       "bundleIdentifier": "com.janwilke.widgetwerkstatt",
       "developerName": "Jan Wilke",
       "subtitle": "Animierte Widgets für iPhone & iPad",
-      "localizedDescription": "Widget-Werkstatt ist deine persönliche Widget-Schmiede: Sky baut dir immer wieder neue animierte Widgets dazu.\n\nDen Anfang macht der Timer: Wähle als höchste Stelle Jahre, Monate, Wochen, Tage oder Stunden – angezeigt werden immer drei Stellen (z. B. Stunden, Minuten, Sekunden). In der App gibt es eine animierte Live-Vorschau, auf dem Home-Bildschirm ticken die Zahlen live, und auf dem Sperrbildschirm gibt es eine kompakte Variante.\n\nWeitere Widgets kommen mit jedem Update dazu.",
+      "localizedDescription": "Widget-Werkstatt ist deine persönliche Widget-Schmiede: Sky baut dir immer wieder neue animierte Widgets dazu.\n\nDen Anfang macht der Timer: Zielzeitpunkt, Beschriftung, höchste Stelle (Jahre, Monate, Wochen, Tage oder Stunden) und Farbe stellst du direkt in der App ein – jedes Timer-Widget übernimmt die Einstellungen automatisch. Angezeigt werden immer drei Stellen (z. B. Stunden, Minuten, Sekunden).\n\nDazu gibt es Animationen: Konfetti, Funken bei jedem Zählschritt, Glanz-Effekte und eine Lottie-Erfolgsanimation, wenn das Ziel erreicht ist. Auf dem Home-Bildschirm ticken die Zahlen live, auf dem Sperrbildschirm gibt es ein rechteckiges und ein rundes Widget mit animiertem Fortschrittsring.\n\nWeitere Widgets kommen mit jedem Update dazu.",
       "iconURL": "https://raw.githubusercontent.com/Jan-2804/widget-werkstatt/main/altstore/icon.png",
       "tintColor": "#7D5CFF",
       "category": "utilities",
@@ -30,7 +30,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "appPermissions": {}
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {}
+      }
     }
   ],
   "news": []

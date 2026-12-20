@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Repository auschecken
@@ -49,9 +49,9 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="" \
-            2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 60
+            2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 80
 
-      - name: IPA verpacken
+      - name: IPA verpacken & App-Group-Entitlements signieren
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/WidgetWerkstatt.xcarchive/Products/Applications/WidgetWerkstatt.app"
@@ -61,9 +61,36 @@ jobs:
           mkdir -p Payload
           cp -R "$APP" Payload/WidgetWerkstatt.app
           rm -rf Payload/WidgetWerkstatt.app/_CodeSignature Payload/WidgetWerkstatt.app/PlugIns/WidgetWerkstattWidget.appex/_CodeSignature
+
+          # Eingebettete Frameworks (z. B. Lottie) ad-hoc signieren – ohne App-Entitlements.
+          if [ -d Payload/WidgetWerkstatt.app/Frameworks ]; then
+            find Payload/WidgetWerkstatt.app/Frameworks -maxdepth 1 -name "*.framework" | while IFS= read -r fw; do
+              echo "Signiere Framework: $fw"
+              codesign --force --sign - --timestamp=none "$fw"
+            done
+            find Payload/WidgetWerkstatt.app/Frameworks -maxdepth 1 -name "*.dylib" | while IFS= read -r dylib; do
+              codesign --force --sign - --timestamp=none "$dylib"
+            done
+          fi
+
+          # Widget-Extension und App mit den App-Group-Entitlements versehen.
+          # AltStore liest die Entitlements aus der Signatur und übernimmt sie beim Re-Signieren.
+          codesign --force --sign - --timestamp=none \
+            --entitlements "$GITHUB_WORKSPACE/Entitlements/Widget.entitlements" \
+            Payload/WidgetWerkstatt.app/PlugIns/WidgetWerkstattWidget.appex
+          codesign --force --sign - --timestamp=none \
+            --entitlements "$GITHUB_WORKSPACE/Entitlements/App.entitlements" \
+            Payload/WidgetWerkstatt.app
+
+          echo "== Entitlements App =="
+          codesign -d --entitlements :- Payload/WidgetWerkstatt.app 2>&1 || true
+          echo "== Entitlements Widget =="
+          codesign -d --entitlements :- Payload/WidgetWerkstatt.app/PlugIns/WidgetWerkstattWidget.appex 2>&1 || true
+          codesign -d --entitlements :- Payload/WidgetWerkstatt.app 2>/dev/null | grep -q "com.apple.security.application-groups"
+
           zip -qry WidgetWerkstatt.ipa Payload
           ls -lh WidgetWerkstatt.ipa
-          unzip -l WidgetWerkstatt.ipa | head -n 20
+          unzip -l WidgetWerkstatt.ipa | head -n 30
 
       - name: AltStore-Quelle aktualisieren
         run: |
@@ -76,19 +103,26 @@ jobs:
           app = data["apps"][0]
           versions = app["versions"]
           today = datetime.date.today().isoformat()
+          description = (
+              "Einstellungen jetzt direkt in der App: Zielzeitpunkt, höchste Stelle, Beschriftung, "
+              "Farbe und Animationen – alle Timer-Widgets übernehmen sie automatisch. "
+              "Neu sind außerdem Konfetti, Funken- und Glanz-Effekte, eine Lottie-Erfolgsanimation, "
+              "vier Farbschemata und ein runder Sperrbildschirm-Timer."
+          )
           if versions and versions[0]["version"] == version:
               versions[0]["size"] = size
               versions[0]["date"] = today
+              versions[0]["localizedDescription"] = description
           else:
               versions.insert(0, {
                   "version": version,
                   "date": today,
-                  "localizedDescription": "Neue Version mit Verbesserungen am Timer-Widget.",
+                  "localizedDescription": description,
                   "downloadURL": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/v{version}/WidgetWerkstatt.ipa",
                   "size": size,
                   "minOSVersion": "17.0",
               })
-          data["apps"][0]["versions"] = versions[:5]
+          data["apps"][0]["versions"] = versions[:8]
           path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
           print("AltStore-Quelle aktualisiert:", version, size, "Bytes")
           PY
@@ -103,7 +137,7 @@ jobs:
           gh release delete "v$VERSION" --yes --cleanup-tag 2>/dev/null || true
           gh release create "v$VERSION" WidgetWerkstatt.ipa \
             --title "Widget-Werkstatt $VERSION" \
-            --notes "Animiertes Timer-Widget für iPhone & iPad. Installierbar über AltStore (siehe altstore/altstore.json) oder direkt als IPA." \
+            --notes "Widgets direkt in der App einstellen, neue Animationen (Konfetti, Funken, Glanz, Lottie), vier Farbschemata und runder Sperrbildschirm-Timer. Installierbar über AltStore (siehe altstore/altstore.json) oder direkt als IPA." \
             --latest
 
       - name: AltStore-Quelle committen

@@ -70,7 +70,7 @@ arc_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 arc_layer.paste(grad, (0, 0), mask)
 # Glühen unter dem Arc
 glow_layer = arc_layer.filter(ImageFilter.GaussianBlur(26))
-img = Image.alpha_composite(img, glow_layer)
+img = Image.alpha_composite(img, Image.eval(glow_layer, lambda v: v))  # keep alpha
 img = Image.alpha_composite(img, arc_layer)
 
 # Leuchtpunkt am Arc-Ende
@@ -85,10 +85,10 @@ img = Image.alpha_composite(img, dot.filter(ImageFilter.GaussianBlur(6)))
 # Schrift
 draw = ImageDraw.Draw(img)
 FONT_CANDIDATES = [
-    "C:/Windows/Fonts/segoeuib.ttf",
-    "C:/Windows/Fonts/arialbd.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/segoeuib.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
 ]
 font_path = next(p for p in FONT_CANDIDATES if os.path.exists(p))
 font_big = ImageFont.truetype(font_path, 250)

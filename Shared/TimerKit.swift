@@ -162,9 +162,39 @@ enum TimerMath {
 
 // MARK: - Widget-Konfiguration
 
+/// Woher ein Widget seine Werte bezieht.
+enum TimerSource: String, CaseIterable, Identifiable, AppEnum {
+    /// Die Einstellungen, die in der App „Widget-Werkstatt“ vorgenommen werden.
+    case appSettings
+    /// Eigene Werte nur für dieses eine Widget (langes Drücken → Widget bearbeiten).
+    case widgetSettings
+
+    var id: String { rawValue }
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = TypeDisplayRepresentation(name: "Quelle")
+
+    static var caseDisplayRepresentations: [TimerSource: DisplayRepresentation] = [
+        .appSettings: DisplayRepresentation(
+            title: "Einstellungen der App",
+            subtitle: "Übernehmen, was du in Widget-Werkstatt einstellst"
+        ),
+        .widgetSettings: DisplayRepresentation(
+            title: "Nur dieses Widget",
+            subtitle: "Eigene Werte für dieses Widget"
+        )
+    ]
+
+    var title: String {
+        switch self {
+        case .appSettings: return "Aus der App"
+        case .widgetSettings: return "Nur dieses Widget"
+        }
+    }
+}
+
 struct TimerConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Timer"
-    static var description = IntentDescription("Wählt Zielzeitpunkt und höchste Stelle des Countdowns.")
+    static var description = IntentDescription("Standardmäßig zeigt das Widget den Timer, den du in der App einstellst. Optional kannst du hier eigene Werte nur für dieses Widget wählen.")
 
     @Parameter(title: "Zielzeitpunkt", description: "Datum und Uhrzeit, auf die der Timer zuläuft.")
     var targetDate: Date
@@ -172,14 +202,19 @@ struct TimerConfigIntent: WidgetConfigurationIntent {
     @Parameter(title: "Höchste Stelle")
     var unit: TimerUnit
 
+    @Parameter(title: "Quelle", default: .appSettings)
+    var source: TimerSource
+
     init() {
         self.targetDate = TimerConfigIntent.defaultTarget
         self.unit = .days
+        self.source = .appSettings
     }
 
-    init(targetDate: Date, unit: TimerUnit) {
+    init(targetDate: Date, unit: TimerUnit, source: TimerSource = .appSettings) {
         self.targetDate = targetDate
         self.unit = unit
+        self.source = source
     }
 
     static var defaultTarget: Date {
@@ -191,7 +226,12 @@ struct TimerConfigIntent: WidgetConfigurationIntent {
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Timer bis \(\.$targetDate) – höchste Stelle \(\.$unit)")
+        Summary("Timer – Quelle: \(\.$source)") {
+            When(\.$source, .equalTo, .widgetSettings) {
+                \.$targetDate
+                \.$unit
+            }
+        }
     }
 }
 
