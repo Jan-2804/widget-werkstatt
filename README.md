@@ -32,14 +32,15 @@ AltStore und SideStore dürfen mit einer freien Apple-ID keine App Groups unter 
 
 | Design | Was passiert im Widget |
 | --- | --- |
-| **Klassisch** | Farbverlauf mit zwei wandernden Lichtflecken, Zahlen mit Live-Ticker bei „Stunden“ |
+| **Klassisch** | Farbverlauf mit zwei wandernden Lichtflecken, tickende Zahlen bei „Stunden“ |
 | **Weihnachtsbaum** | Geschmückter Nadelbaum mit Stern; Lichter gehen mit jeder Runde (Minute/Stunde/Tag) mehr an und funkeln, Schnee fällt, Sterne flackern |
 | **Winterzauber** | Drehendes Eiskristall, Schneegestöber, leuchtender Eiskern |
 
 So funktionieren die Animationen im Widget (WidgetKit erlaubt keine freie 60-fps-Animation):
 
-- **Live-Zahlen**: Bei „Stunden“ ticken Minuten und Sekunden nativ über `Text(timerInterval:)`; auf dem Sperrbildschirm läuft der runde Timer mit animiertem Fortschrittsring (`ProgressView(timerInterval:)`).
-- **Deko-Animation**: Der Zeitplan liefert alle 2 Sekunden einen Eintrag für 30 Minuten (900 Einträge pro Neuladen, 48 Neuladen pro Tag). Jeder Eintrag berechnet Schneefall, Funkeln, Stern-Puls und Lichterfortschritt aus seiner Uhrzeit – so bewegt sich das Widget sichtbar, ohne das Reload-Budget zu sprengen.
+- **Zahlen**: Alle drei Stellen werden immer als drei Spalten mit Zahl und Einheit gezeichnet (z. B. STD · MIN · SEK). Die Werte kommen aus dem jeweiligen Timeline-Eintrag – bei „Stunden“ liefert der Zeitplan jede Sekunde einen Eintrag, damit die Sekunden sichtbar ticken; bei größeren Stellen alle 2 Sekunden.
+- **Deko-Animation**: Der Zeitplan deckt 30 Minuten pro Neuladen ab (1.800 Einträge bei Stunden, 900 bei den übrigen Stellen, also 48 Neuladen pro Tag). Jeder Eintrag berechnet Schneefall, Funkeln, Stern-Puls und Lichterfortschritt aus seiner Uhrzeit – so bewegt sich das Widget sichtbar, ohne das Reload-Budget zu sprengen.
+- **Sperrbildschirm**: Das runde Widget zeigt Fortschrittsring plus größte Stelle, das rechteckige alle drei Stellen mit Einheiten.
 - **App-Vorschau**: Dieselben Artworks laufen in der App mit 30 Bildern pro Sekunde – die Vorschau sieht genauso aus wie das Widget.
 
 Extras in der App: Konfetti (ConfettiSwiftUI), Funken bei jedem Zählschritt und Glanz beim Speichern (Pow), Schimmer (SwiftUI-Shimmer), Lottie-Erfolgsanimation (Lottie).
