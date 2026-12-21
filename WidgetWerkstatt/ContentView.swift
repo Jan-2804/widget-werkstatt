@@ -58,6 +58,11 @@ struct ContentView: View {
         .onDisappear {
             hideSavedTask?.cancel()
         }
+        .task {
+            // Beim Start Einstellungen erneut in die App Group schreiben und das
+            // Widget neu laden – falls der gemeinsame Speicher erst später bereit stand.
+            resync()
+        }
     }
 
     // MARK: Hintergrund der App
@@ -482,6 +487,10 @@ struct ContentView: View {
                     .minimumScaleFactor(0.6)
             }
 
+            Text("App \(appVersion) · Widget-Code \(TimerVersion.tag)")
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary.opacity(0.7))
+
             Button {
                 WidgetCenter.shared.reloadAllTimelines()
                 flashSaved()
@@ -599,6 +608,12 @@ struct ContentView: View {
         isSyncing = shared
         WidgetCenter.shared.reloadAllTimelines()
         flashSaved()
+    }
+
+    /// Wie `persist`, aber ohne Hinweis – für den App-Start.
+    private func resync() {
+        isSyncing = settings.saveFromApp()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func flashSaved() {

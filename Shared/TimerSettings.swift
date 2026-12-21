@@ -33,8 +33,12 @@ enum SharedConfig {
     }()
 
     /// Die erste Kandidatin, für die es auf diesem Gerät wirklich einen Container gibt.
-    static let resolvedAppGroupID: String? = appGroupCandidates.first { id in
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil
+    /// Bewusst berechnet (nicht als `static let` gemerkt), damit die Prüfung auch
+    /// dann noch greift, wenn der Container erst später verfügbar wird.
+    static var resolvedAppGroupID: String? {
+        appGroupCandidates.first { id in
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil
+        }
     }
 
     /// Geteilte UserDefaults – oder `nil`, wenn keine App Group nutzbar ist.

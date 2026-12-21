@@ -133,17 +133,19 @@ struct TimerWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 4) {
             header(compact: true)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
-            digits(size: 24)
+            digits(size: 22)
 
             if entry.design == .christmasTree {
                 ChristmasTreeView(phase: phase, progress: values.cycleProgress)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 42)
+                    .frame(height: 38)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
+
+            footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -241,24 +243,25 @@ struct TimerWidgetEntryView: View {
     /// Immer drei Spalten mit Zahl und Einheit – auch bei „Stunden“.
     /// Die Werte kommen aus dem Timeline-Eintrag und ticken daher im Takt
     /// des Zeitplans (jede Sekunde bei Stunden).
+    /// Drei Spalten mit Zahl und Einheit. Bewusst `Text(verbatim:)` mit festen
+    /// Schriftgrößen und ohne `minimumScaleFactor` – so kann die Zahl weder
+    /// leer formatiert noch auf Unsichtbarkeit herunterskaliert werden.
     private func digits(size: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: 0) {
             ForEach(entry.unit.components) { component in
-                VStack(spacing: 1) {
-                    Text("\(values.value(for: component))")
+                VStack(spacing: 2) {
+                    Text(verbatim: String(values.value(for: component)))
                         .font(.system(size: size, weight: .black, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.35)
                         .frame(maxWidth: .infinity)
 
-                    Text(component.shortLabel)
+                    Text(verbatim: component.shortLabel)
                         .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(0.7)
-                        .foregroundStyle(.white.opacity(0.58))
+                        .tracking(0.6)
+                        .foregroundStyle(Color.white.opacity(0.62))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -266,18 +269,24 @@ struct TimerWidgetEntryView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: isPast ? "checkmark.seal.fill" : "flag.checkered")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(entry.theme.primary)
 
-            Text(isPast
-                 ? "Seit \(entry.targetDate.timerTargetLabel) – zählt hoch"
+            Text(verbatim: isPast
+                 ? "Seit \(entry.targetDate.timerTargetLabel)"
                  : "Ziel: \(entry.targetDate.timerTargetLabel)")
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.62))
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.62))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+
+            Spacer(minLength: 0)
+
+            Text(verbatim: "\(TimerVersion.tag) \(entry.fromAppSettings ? "App" : "Widget")")
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.40))
+                .lineLimit(1)
         }
     }
 
@@ -288,7 +297,7 @@ struct TimerWidgetEntryView: View {
             HStack(spacing: 4) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
-                Text("\(entry.title) · \(entry.unit.title)")
+                Text(verbatim: "\(entry.title) · \(entry.unit.title)")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .lineLimit(1)
             }
@@ -297,15 +306,14 @@ struct TimerWidgetEntryView: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 ForEach(entry.unit.components) { component in
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        Text("\(values.value(for: component))")
-                            .font(.system(size: 19, weight: .black, design: .rounded))
+                        Text(verbatim: String(values.value(for: component)))
+                            .font(.system(size: 18, weight: .black, design: .rounded))
                             .monospacedDigit()
-                        Text(component.shortLabel)
+                        Text(verbatim: component.shortLabel)
                             .font(.system(size: 7, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
                     .lineLimit(1)
-                    .minimumScaleFactor(0.4)
                 }
             }
 
@@ -330,16 +338,16 @@ struct TimerWidgetEntryView: View {
                 .rotationEffect(.degrees(-90))
 
             VStack(spacing: 0) {
-                Text("\(values.values.first ?? 0)")
-                    .font(.system(size: 20, weight: .black, design: .rounded))
+                Text(verbatim: String(values.values.first ?? 0))
+                    .font(.system(size: 19, weight: .black, design: .rounded))
                     .monospacedDigit()
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.4)
-                Text(entry.unit.component.shortLabel)
+                Text(verbatim: entry.unit.component.shortLabel)
                     .font(.system(size: 7, weight: .bold, design: .rounded))
                     .tracking(0.4)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
             }
         }
         .widgetAccentable()
