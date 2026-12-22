@@ -102,7 +102,7 @@ enum TimerUnit: String, CaseIterable, Identifiable, AppEnum {
 enum TimerVersion {
     /// Wird im Widget klein mit angezeigt, damit man sofort sieht, welcher
     /// Build auf dem Gerät läuft.
-    static let tag = "v1.2.2"
+    static let tag = "v1.2.3"
 }
 
 // MARK: - Designs

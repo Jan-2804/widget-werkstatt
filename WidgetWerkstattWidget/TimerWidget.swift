@@ -247,23 +247,24 @@ struct TimerWidgetEntryView: View {
     /// Schriftgrößen und ohne `minimumScaleFactor` – so kann die Zahl weder
     /// leer formatiert noch auf Unsichtbarkeit herunterskaliert werden.
     private func digits(size: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 0) {
+        // Aufbau wie in 1.1 (dort wurden die Zahlen auf dem Geraet korrekt
+        // gezeichnet): die Spalte bekommt die volle Breite, nicht der Text.
+        HStack(alignment: .top, spacing: 4) {
             ForEach(entry.unit.components) { component in
                 VStack(spacing: 2) {
                     Text(verbatim: String(values.value(for: component)))
                         .font(.system(size: size, weight: .black, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(.white)
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity)
 
                     Text(verbatim: component.shortLabel)
                         .font(.system(size: 9, weight: .bold, design: .rounded))
                         .tracking(0.6)
-                        .foregroundStyle(Color.white.opacity(0.62))
+                        .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity)
                 }
+                .frame(maxWidth: .infinity)
             }
         }
     }
