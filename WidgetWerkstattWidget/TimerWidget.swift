@@ -15,8 +15,9 @@ struct TimerEntry: TimelineEntry {
 
 struct TimerProvider: AppIntentTimelineProvider {
     /// Widgets dürfen nicht frei animieren. Deshalb liefert der Zeitplan viele
-    /// Einträge – jedes Mal, wenn ein Eintrag „dran“ ist, zeichnet WidgetKit
-    /// die Ansicht neu (Schnee fällt, Lichter funkeln, Zahlen ticken).
+    /// Einträge im 2-Sekunden-Takt – jedes Mal, wenn ein Eintrag „dran“ ist,
+    /// zeichnet WidgetKit die Deko neu (Schnee fällt, Lichter funkeln).
+    private let animationStep: TimeInterval = 2
     private let animationWindow: TimeInterval = 1800
 
     func placeholder(in context: Context) -> TimerEntry {
@@ -64,10 +65,10 @@ struct TimerProvider: AppIntentTimelineProvider {
         let now = Date()
         let base = entry(for: configuration, at: now)
 
-        // Bei „Stunden“ sollen die Sekunden sichtbar ticken → jede Sekunde ein
-        // Eintrag. Bei den größeren Stellen reicht alle 2 Sekunden für die Deko.
+        // Widgets dürfen nicht frei animieren: viele Einträge im kurzen Takt,
+        // jeder Eintrag zeichnet die Ansicht neu (Zahlen ticken, Schnee fällt).
         let step: TimeInterval = base.unit == .hours ? 1 : 2
-        let count = max(2, Int(animationWindow / step))
+        let count = max(2, Int(1800 / step))
 
         let entries: [TimerEntry] = (0..<count).map { index in
             TimerEntry(
@@ -133,19 +134,24 @@ struct TimerWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 4) {
             header(compact: true)
 
-            Spacer(minLength: 2)
-
-            digits(size: 22)
+            Spacer(minLength: 0)
 
             if entry.design == .christmasTree {
-                ChristmasTreeView(phase: phase, progress: values.cycleProgress)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
+                HStack(alignment: .bottom, spacing: 4) {
+                    digitsOrTicker(size: 22, alignLeading: true)
+                    ChristmasTreeView(phase: phase, progress: values.cycleProgress)
+                        .frame(width: 40, height: 62)
+                }
+            } else {
+                digitsOrTicker(size: 26, alignLeading: false)
             }
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 0)
 
-            footer
+            Text("v1.2.4 · \(entry.fromAppSettings ? "App" : "Widget")")
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -159,7 +165,7 @@ struct TimerWidgetEntryView: View {
 
                 Spacer(minLength: 0)
 
-                digits(size: 30)
+                digitsOrTicker(size: 34, alignLeading: false)
 
                 Spacer(minLength: 0)
 
@@ -170,7 +176,7 @@ struct TimerWidgetEntryView: View {
 
             if entry.design == .christmasTree {
                 ChristmasTreeView(phase: phase, progress: values.cycleProgress)
-                    .frame(width: 72, height: 100)
+                    .frame(width: 82, height: 108)
             }
         }
     }
@@ -181,7 +187,7 @@ struct TimerWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 10) {
             header(compact: false)
 
-            digits(size: 52)
+            digitsOrTicker(size: 54, alignLeading: false)
 
             if entry.design == .christmasTree {
                 ChristmasTreeView(phase: phase, progress: values.cycleProgress)
@@ -241,28 +247,27 @@ struct TimerWidgetEntryView: View {
     }
 
     /// Immer drei Spalten mit Zahl und Einheit – auch bei „Stunden“.
-    /// Die Werte kommen aus dem Timeline-Eintrag und ticken daher im Takt
-    /// des Zeitplans (jede Sekunde bei Stunden).
-    /// Drei Spalten mit Zahl und Einheit. Bewusst `Text(verbatim:)` mit festen
-    /// Schriftgrößen und ohne `minimumScaleFactor` – so kann die Zahl weder
-    /// leer formatiert noch auf Unsichtbarkeit herunterskaliert werden.
-    private func digits(size: CGFloat) -> some View {
-        // Aufbau wie in 1.1 (dort wurden die Zahlen auf dem Geraet korrekt
-        // gezeichnet): die Spalte bekommt die volle Breite, nicht der Text.
+    /// Aufbau 1:1 wie in Version 1.2.0 (dort wurden die Zahlen auf dem Gerät
+    /// gezeichnet): ForEach über die Stellen, Text mit interpolierter Zahl,
+    /// `.frame(maxWidth: .infinity)` auf der Spalte.
+    private func digitsOrTicker(size: CGFloat, alignLeading: Bool) -> some View {
         HStack(alignment: .top, spacing: 4) {
             ForEach(entry.unit.components) { component in
-                VStack(spacing: 2) {
-                    Text(verbatim: String(values.value(for: component)))
+                VStack(spacing: 1) {
+                    Text("\(values.value(for: component))")
                         .font(.system(size: size, weight: .black, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.4)
+                        .contentTransition(.numericText(countsDown: !values.isPast))
 
-                    Text(verbatim: component.shortLabel)
+                    Text(component.shortLabel)
                         .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(0.6)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .tracking(0.7)
+                        .foregroundStyle(.white.opacity(0.58))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -270,24 +275,18 @@ struct TimerWidgetEntryView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             Image(systemName: isPast ? "checkmark.seal.fill" : "flag.checkered")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(entry.theme.primary)
 
-            Text(verbatim: isPast
-                 ? "Seit \(entry.targetDate.timerTargetLabel)"
+            Text(isPast
+                 ? "Seit \(entry.targetDate.timerTargetLabel) – zählt hoch"
                  : "Ziel: \(entry.targetDate.timerTargetLabel)")
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.62))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.62))
                 .lineLimit(1)
-
-            Spacer(minLength: 0)
-
-            Text(verbatim: "\(TimerVersion.tag) \(entry.fromAppSettings ? "App" : "Widget")")
-                .font(.system(size: 8, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.40))
-                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 
@@ -298,25 +297,18 @@ struct TimerWidgetEntryView: View {
             HStack(spacing: 4) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
-                Text(verbatim: "\(entry.title) · \(entry.unit.title)")
+                Text("\(entry.title) · \(entry.unit.title)")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .lineLimit(1)
             }
             .foregroundStyle(.secondary)
 
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                ForEach(entry.unit.components) { component in
-                    HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        Text(verbatim: String(values.value(for: component)))
-                            .font(.system(size: 18, weight: .black, design: .rounded))
-                            .monospacedDigit()
-                        Text(verbatim: component.shortLabel)
-                            .font(.system(size: 7, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                }
-            }
+            Text(values.values.map { String($0) }.joined(separator: " : "))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .contentTransition(.numericText(countsDown: !values.isPast))
 
             Text(entry.targetDate.timerTargetLabel)
                 .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -326,7 +318,7 @@ struct TimerWidgetEntryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Runder Sperrbildschirm-Timer mit Fortschrittsring und der größten Stelle.
+    /// Runder Sperrbildschirm-Timer: Fortschrittsring plus größte Stelle.
     private var accessoryCircular: some View {
         let progress = values.isPast ? 1.0 : values.cycleProgress
         return ZStack {
@@ -339,16 +331,16 @@ struct TimerWidgetEntryView: View {
                 .rotationEffect(.degrees(-90))
 
             VStack(spacing: 0) {
-                Text(verbatim: String(values.values.first ?? 0))
-                    .font(.system(size: 19, weight: .black, design: .rounded))
+                Text("\(values.values.first ?? 0)")
+                    .font(.system(size: 20, weight: .black, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(verbatim: entry.unit.component.shortLabel)
-                    .font(.system(size: 7, weight: .bold, design: .rounded))
-                    .tracking(0.4)
-                    .foregroundStyle(.secondary)
+                    .minimumScaleFactor(0.5)
+                Text(entry.unit.component.shortLabel)
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .tracking(0.5)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
         }
         .widgetAccentable()
@@ -369,7 +361,7 @@ struct TimerWidget: Widget {
             TimerWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Timer")
-        .description("Countdown in drei Designs – Klassisch, Weihnachtsbaum und Winterzauber – mit Schnee, funkelnden Lichtern und tickenden Zahlen. Die Werte stellst du in der App ein.")
+        .description("Countdown in drei Designs – Klassisch, Weihnachtsbaum und Winterzauber – mit Schnee, funkelnden Lichtern und live tickenden Zahlen. Die Werte stellst du in der App ein.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
     }
 }
